@@ -73,6 +73,13 @@ curl -sS http://127.0.0.1:8080/mcp \
 
 In `AUTH_MODE=gateway`, `/mcp` also requires `X-UniFi-Api-Key`. That header is the only credential source for that request. `AUTH_MODE=env` still requires the signed `X-Gateway-S2S` header, then uses `UNIFI_API_KEY` from the environment.
 
+### Request limits
+
+- HTTP POST request bodies to `/mcp` are capped at 256 KiB (262144 bytes). After the `X-Gateway-S2S` check (and, in gateway mode, the `X-UniFi-Api-Key` presence check) passes, a `Content-Length` above the cap returns 413 with a JSON-RPC error. The MCP SDK transport caps POST bodies without `Content-Length` and returns 405 for unsupported methods. Unauthenticated requests still get 401 first.
+- `tools/call` arguments are capped at 10,000 elements (every array item and object key at any depth). Larger inputs return an `isError` tool result and are never dispatched.
+
+These limits address CVE-2026-111768 / GHSA-46jr-4wx8-v453 (memory exhaustion during validation) and GHSA-f897-62hf-6gxq (no request body / batch cap).
+
 ## Tools
 
 9 read-only tools for the Cloud Site Manager API, plus 16 read-only `unifi_network_*` tools for a console's local Network API through the connector proxy (see Authentication above).
