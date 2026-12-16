@@ -6,6 +6,14 @@ Per-version release notes for tagged releases are published on the [GitHub Relea
 
 ## [Unreleased]
 
+### Security
+
+- **`cross-spawn` updated to 7.1.2**, which fixes command injection when spawning batch files on Windows
+  (critical). It is a transitive dependency; `npm audit fix` moved it (#7).
+- **The `zod` override lifted from 4.3.6 to `^4.6.6`** (resolves 4.6.7), which fixes "Zod can exhaust memory while
+  validating oversized constrained collections" (affects versions below 4.6.6). The old pin also kept
+  `@modelcontextprotocol/sdk` and `zod-to-json-schema` on the affected version (#7).
+
 ### Fixed
 
 - **The HTTP transport no longer exits on a malformed request (WYREAI-741).** The request
