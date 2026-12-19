@@ -6,8 +6,13 @@ Per-version release notes for tagged releases are published on the [GitHub Relea
 
 ## [Unreleased]
 
+### Changed
+
+- Raise `engines.node` from `>=20.0.0` to `^20.19.0 || >=22.12.0` to match Vite 7.3.8 (drops declared support for Node 20.0–20.18).
+
 ### Security
 
+- Bump vite to 7.3.8 (via vitest ^3.2.7) to fix CVE-2026-140097 / GHSA-p4f5-76q4-ffq7 in the dev server (WYREAI-2194).
 - **`cross-spawn` updated to 7.1.2**, which fixes command injection when spawning batch files on Windows
   (critical). It is a transitive dependency; `npm audit fix` moved it (#7).
 - **The `zod` override lifted from 4.3.6 to `^4.6.6`** (resolves 4.6.7), which fixes "Zod can exhaust memory while
@@ -35,3 +40,8 @@ Per-version release notes for tagged releases are published on the [GitHub Relea
 ### Added
 
 - Initial v1 release: 9 read-only tools covering every dedicated read operation on the UniFi Cloud Site Manager API (sites, hosts, devices, ISP/WAN metrics, SD-WAN configs and status). Static `X-API-Key` authentication against a UI.com account - no OAuth. Deliberately targets the Cloud Site Manager API only; the local per-controller Network API (client-level detail, VLANs/WLANs/firewall rules, which the cloud API does not expose as dedicated operations) is out of scope for this connector by design. The live spec (`developer.ui.com/site-manager/v1.0.0/openapi.json`, fetched directly) defines a 10th path, `/v1/connector/consoles/{id}/*path` - a generic reverse-proxy into a console's local API, documented as accepting GET/POST/PUT/PATCH/DELETE - which this connector's code deliberately never calls (structurally verified: no such call exists anywhere in `src/`). Whether UI.com's backend actually enforces "read-only" server-side against that path is a separate, unverified claim - WYRE has not tested a write call against it. See README's Scope and Authentication sections for the full two-tier explanation.
+
+### Changed
+
+- Release images are now signed with cosign keyless signing (Sigstore, GitHub OIDC), by digest. The release workflow pin moves to `WYRE-AI/reusable-workflows@4c8ca03`, and the caller grants `actions: read` where it was missing. See "Verifying the image" in the README.
+
