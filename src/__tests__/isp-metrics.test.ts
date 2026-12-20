@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleIspMetricsTool } from '../tools/isp-metrics.js';
 import { runWithCredentials } from '../client.js';
-import { jsonResponse, textOf } from './test-helpers.js';
+import { jsonResponse } from './test-helpers.js';
 
 describe('handleIspMetricsTool', () => {
   const fetchMock = vi.fn();

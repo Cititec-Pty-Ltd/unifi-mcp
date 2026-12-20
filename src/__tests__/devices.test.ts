@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleDeviceTool } from '../tools/devices.js';
 import { runWithCredentials } from '../client.js';
-import { jsonResponse, textOf } from './test-helpers.js';
+import { dataOf, jsonResponse, textOf } from './test-helpers.js';
 
 describe('handleDeviceTool', () => {
   const fetchMock = vi.fn();
@@ -29,7 +29,7 @@ describe('handleDeviceTool', () => {
     const url = new URL(fetchMock.mock.calls[0][0] as string);
     expect(url.pathname).toBe('/v1/devices');
     expect(url.searchParams.getAll('hostIds[]')).toEqual(['h1', 'h2']);
-    expect(JSON.parse(textOf(result)).data[0].devices[0].mac).toBe('aa:bb:cc:dd:ee:ff');
+    expect(JSON.parse(dataOf(result)).data[0].devices[0].mac).toBe('aa:bb:cc:dd:ee:ff');
   });
 
   it('omits hostIds[] entirely when no hostIds filter is given', async () => {

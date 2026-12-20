@@ -13,3 +13,15 @@ export function textOf(result: CallToolResult): string {
 export function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 }
+
+/** The payload inside a result's <unifi-data> boundary (results are wrapped as untrusted data). */
+export function dataOfText(text: string): string {
+  const match = /^<unifi-data>\n([\s\S]*)\n<\/unifi-data>\n/.exec(text);
+  if (!match) throw new Error(`Expected a <unifi-data> block, got: ${text.slice(0, 200)}`);
+  return match[1];
+}
+
+/** The payload inside the <unifi-data> boundary of the first content block. */
+export function dataOf(result: CallToolResult): string {
+  return dataOfText(textOf(result));
+}

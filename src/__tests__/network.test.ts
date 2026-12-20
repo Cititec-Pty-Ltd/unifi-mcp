@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NETWORK_TOOLS, SENSITIVE_NETWORK_TOOLS, handleNetworkTool } from '../tools/network.js';
 import { handleHostTool } from '../tools/hosts.js';
 import { resetHostOwnershipCache, resetNetworkPrefixCache, runWithCredentials } from '../client.js';
-import { jsonResponse, textOf } from './test-helpers.js';
+import { dataOf, jsonResponse, textOf } from './test-helpers.js';
 
 const CONSOLE = 'ABC123:42';
 const SITE = '11111111-2222-3333-4444-555555555555';
@@ -78,7 +78,7 @@ describe('handleNetworkTool', () => {
       `/v1/connector/consoles/${encodeURIComponent(CONSOLE)}/proxy/network/integration/v1/sites`
     );
     expect(init.method).toBe('GET');
-    expect(JSON.parse(textOf(result)).data[0].id).toBe(SITE);
+    expect(JSON.parse(dataOf(result)).data[0].id).toBe(SITE);
   });
 
   it('falls back to the path without /proxy/ when the first form returns 404', async () => {
