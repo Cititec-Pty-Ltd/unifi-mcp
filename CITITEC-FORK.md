@@ -80,13 +80,6 @@ Adding, renaming or removing a tool also needs a change on Cititec's MCP host, o
 does not appear for anyone. Follow the internal runbook in the private Cititec-Pty-Ltd/Cititec
 repository (`claude/mcp-host/README.md`), and update the `cititec-mcp-servers` skill there.
 
-## Protection
-
-- Ruleset **Protect main**: `main` cannot be deleted or force-pushed. Normal pushes and PR merges
-  still work.
-- Only organization owners can delete repositories in Cititec-Pty-Ltd.
-- If Wyre deletes or privatises the upstream repository, this fork stays (only Sync fork stops).
-
 ## Release workflow
 
 This fork releases only through `.github/workflows/cititec-release.yml`, which pushes
@@ -95,3 +88,10 @@ from this fork: it called a reusable workflow in Wyre's organisation with `secre
 published to Wyre's image name, and it never built the image Cititec runs. If a merge from Wyre
 brings it back or reports a conflict on it, delete it again. `test.yml` is Wyre's and is kept: it
 runs the PR checks.
+
+## Protection
+
+- Ruleset **Protect main**: `main` cannot be deleted or force-pushed. Normal pushes and PR merges
+  still work.
+- Only organization owners can delete repositories in Cititec-Pty-Ltd.
+- If Wyre deletes or privatises the upstream repository, this fork stays (only Sync fork stops).
