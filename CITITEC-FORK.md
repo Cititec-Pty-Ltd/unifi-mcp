@@ -86,3 +86,12 @@ repository (`claude/mcp-host/README.md`), and update the `cititec-mcp-servers` s
   still work.
 - Only organization owners can delete repositories in Cititec-Pty-Ltd.
 - If Wyre deletes or privatises the upstream repository, this fork stays (only Sync fork stops).
+
+## Release workflow
+
+This fork releases only through `.github/workflows/cititec-release.yml`, which pushes
+`ghcr.io/cititec-pty-ltd/unifi-mcp`. Wyre's `.github/workflows/release.yml` has been removed
+from this fork: it called a reusable workflow in Wyre's organisation with `secrets: inherit` and
+published to Wyre's image name, and it never built the image Cititec runs. If a merge from Wyre
+brings it back or reports a conflict on it, delete it again. `test.yml` is Wyre's and is kept: it
+runs the PR checks.
