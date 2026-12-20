@@ -95,3 +95,17 @@ runs the PR checks.
   still work.
 - Only organization owners can delete repositories in Cititec-Pty-Ltd.
 - If Wyre deletes or privatises the upstream repository, this fork stays (only Sync fork stops).
+
+## Cititec hardening (not in Wyre's code)
+
+These live in their own modules with one call site each, so a merge from Wyre rarely touches
+them. If a merge conflicts at a call site, keep the call.
+
+| What | Module | Call site |
+|------|--------|-----------|
+| Every tool result has secret-looking fields replaced by `[REDACTED]` (key names ending in `passphrase`, `psk`, `presharedkey`, `secret`, `password`, `privatekey`, `token` and similar; `nextToken` is kept), is cut at 60,000 characters with a note to narrow the query, and is wrapped in a `<unifi-data>` block with a notice that it is data, not instructions. `UNIFI_UNTRUSTED_MARKERS=off` removes only the wrapper. | `src/tools/untrusted.ts` | `textResult` in `src/tools/shared.ts` |
+| Tool arguments are checked against the tool's `inputSchema` (types, enums, `minimum`/`maximum`, required) and ID arguments (`id`, `consoleId`, `siteId`, `deviceId`, `clientId`, `hostId`, `hostIds`) are refused when they are empty, `.` or `..`, or contain `/`, `\`, `?`, `#`, `%`, whitespace or control characters. Refused calls send no request. | `src/tools/validate.ts` | `dispatchToolCall` in `src/tools/index.ts` |
+| `readOnlyHint` on the Site Manager tools. The list is explicit: **a new tool from Wyre must be checked and added to `READ_ONLY_TOOL_NAMES`** (if it only reads), or `annotations.test.ts` fails. | `src/tools/annotations.ts` | `ALL_TOOLS` in `src/tools/index.ts` |
+
+The numeric limits the validation enforces are declared in the schemas (`pageSize` in
+`src/tools/shared.ts`, `offset` and `limit` in `src/tools/network.ts`).

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handleSiteTool } from '../tools/sites.js';
 import { runWithCredentials } from '../client.js';
-import { jsonResponse, textOf } from './test-helpers.js';
+import { dataOf, jsonResponse, textOf } from './test-helpers.js';
 
 describe('handleSiteTool', () => {
   const fetchMock = vi.fn();
@@ -28,7 +28,7 @@ describe('handleSiteTool', () => {
     expect(new URL(url).pathname).toBe('/v1/sites');
     expect(new URL(url).origin).toBe('https://api.ui.com');
     expect((init.headers as Record<string, string>)['X-API-Key']).toBe('key-1');
-    expect(JSON.parse(textOf(result)).data[0].siteId).toBe('s1');
+    expect(JSON.parse(dataOf(result)).data[0].siteId).toBe('s1');
   });
 
   it('forwards pageSize and nextToken as query params', async () => {

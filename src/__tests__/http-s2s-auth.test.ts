@@ -28,6 +28,7 @@ vi.mock('../client.js', async (importOriginal) => {
 });
 
 import { startHttpTransport } from '../http.js';
+import { dataOfText } from './test-helpers.js';
 
 const S2S_SECRET = 's2s-do-not-log-7f3a';
 const ENV_API_KEY = 'env-api-key-must-not-be-used';
@@ -471,7 +472,7 @@ describe('HTTP /mcp authentication', () => {
         result?: { content?: Array<{ text?: string }> };
       };
       const text = payload.result?.content?.[0]?.text ?? '';
-      expect(JSON.parse(text).data[0].siteId).toBe('s1');
+      expect(JSON.parse(dataOfText(text)).data[0].siteId).toBe('s1');
       const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
       expect((init.headers as Record<string, string>)['X-API-Key']).toBe(HEADER_API_KEY);
       expect(logs.text()).not.toContain(S2S_SECRET);

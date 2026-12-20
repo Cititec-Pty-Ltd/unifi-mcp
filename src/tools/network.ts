@@ -187,8 +187,8 @@ function buildTool(spec: NetworkToolSpec): Tool {
     required.push(id);
   }
   if (spec.paged) {
-    properties.offset = { type: 'number', description: 'Number of items to skip (default 0).' };
-    properties.limit = { type: 'number', description: 'Items per page, 0-200 (default 25).' };
+    properties.offset = { type: 'integer', minimum: 0, description: 'Number of items to skip (default 0).' };
+    properties.limit = { type: 'integer', minimum: 0, maximum: 200, description: 'Items per page, 0-200 (default 25).' };
   }
   if (spec.filterable) {
     properties.filter = {
