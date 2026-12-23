@@ -62,6 +62,8 @@ const STATIC_PATH_SEGMENTS = new Set([
   'connector', 'consoles', 'proxy', 'network', 'integration', 'info', 'clients', 'pending-devices',
   'statistics', 'latest', 'networks', 'references', 'wans', 'wifi', 'broadcasts', 'firewall', 'policies', 'zones',
   'acl-rules', 'vpn', 'servers', 'site-to-site-tunnels',
+  // The console's older Network API (tools/port-vlans.ts)
+  'api', 's', 'stat', 'sta', 'device', 'rest', 'networkconf', 'portconf',
 ]);
 
 /**

@@ -20,7 +20,7 @@ UniFi Site Manager authenticates with a single **static `X-API-Key` header** tie
 
 Two separate claims here, at deliberately different confidence levels - don't collapse them into one "read-only" statement:
 
-- **Structurally verified (checked directly, stated with full confidence):** this connector's own code makes zero mutating calls. The only non-`GET` request is `unifi_query_isp_metrics`, a `POST` that is a filtered read. Every connector-proxy request is a `GET` to a fixed path built in `src/tools/network.ts`; `networkGet` in `client.ts` only sends `GET`, and no tool accepts a free-form path. A unit test asserts every `unifi_network_*` tool sends `GET`.
+- **Structurally verified (checked directly, stated with full confidence):** this connector's own code makes zero mutating calls. The only non-`GET` request is `unifi_query_isp_metrics`, a `POST` that is a filtered read. Every connector-proxy request is a `GET` to a fixed path built in `src/tools/network.ts` or, for the older API, `olderNetworkGet` in `client.ts`; both `networkGet` and `olderNetworkGet` only send `GET`, and no tool accepts a free-form path. A unit test asserts every `unifi_network_*` tool sends `GET`.
 - **Vendor-documented, not independently verified (hedged deliberately):** Ubiquiti's own Getting Started documentation describes Site Manager API keys generally as read-only ("currently read-only... cannot be used to make modifications to your UniFi infrastructure"). The connector-proxy endpoint is nevertheless documented as accepting `POST`/`PUT`/`PATCH`/`DELETE`, and whether UI.com's backend rejects those has not been tested. **Do not read this connector, or this README, as having established that the underlying API key cannot perform writes** - only that this connector's own code never attempts one.
 
 In gateway mode the key arrives per-request via the `X-UniFi-Api-Key` header; in local/stdio mode it's read once from `UNIFI_API_KEY`. HTTP mode also requires a signed `X-Gateway-S2S` header — see Configuration.
@@ -84,7 +84,7 @@ These limits address CVE-2026-111768 / GHSA-46jr-4wx8-v453 (memory exhaustion du
 
 ## Tools
 
-10 read-only tools for the Cloud Site Manager API, plus 19 read-only `unifi_network_*` tools for a console's local Network API through the connector proxy (see Authentication above).
+10 read-only tools for the Cloud Site Manager API, plus 22 read-only `unifi_network_*` tools for a console's local Network API through the connector proxy (see Authentication above).
 
 ### Sites
 - `unifi_list_sites` - list every site visible to this API key's account, with metadata (name, timezone, gateway MAC) and aggregate statistics (device/client counts, network performance).
@@ -123,6 +123,12 @@ Every tool takes `consoleId` (the host ID from `unifi_list_sites` or `unifi_list
 - `unifi_network_get_network_references` - what uses one network. **Topology - admin-gated.**
 - `unifi_network_list_wifi_broadcasts` / `unifi_network_get_wifi_broadcast` - SSIDs and one SSID's settings; passphrases are redacted. **Configuration - admin-gated.**
 - `unifi_network_list_firewall_policies` / `unifi_network_list_firewall_zones` / `unifi_network_list_acl_rules` - security configuration. **Admin-gated.**
+
+Three tools use the console's **older** Network API (`/proxy/network/api/s/{site}/...`), because the official one has no port VLANs, port names, port profiles or client ports. Ubiquiti does not document it through the connector, so it could stop working; the tools then say so and do not guess. They read four fixed `GET` endpoints (`stat/device`, `stat/sta`, `rest/networkconf`, `rest/portconf`). Those records hold secrets, so results are built from named fields only and a record is never returned. **PII-bearing - admin-gated.**
+
+- `unifi_network_list_switch_ports` - per port: number, name, up/down, speed, PoE, native and tagged VLANs, profile, connected client MACs and UniFi devices.
+- `unifi_network_list_client_locations` - per connected client: name, MAC, IP, VLAN, switch and port or access point and SSID, last seen.
+- `unifi_network_audit_vlans` - cameras and access control on the default network, networks with no ports or SSIDs, and clients outside their VLAN's subnet.
 
 `SENSITIVE_NETWORK_TOOLS` in `src/tools/network.ts` lists the admin-gated `unifi_network_*` tools for gateway wiring.
 

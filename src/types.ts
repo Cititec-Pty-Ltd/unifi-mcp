@@ -43,6 +43,9 @@ export class UniFiApiError extends Error {
   }
 }
 
+/** Thrown instead of a connector 404 when the console's host record says it is offline. */
+export class UniFiConsoleOfflineError extends UniFiApiError {}
+
 // ---------------------------------------------------------------------
 // Shared envelope / pagination
 // ---------------------------------------------------------------------

@@ -5,6 +5,7 @@ import { DEVICE_TOOLS, handleDeviceTool, isDeviceTool } from './devices.js';
 import { ISP_METRICS_TOOLS, handleIspMetricsTool, isIspMetricsTool } from './isp-metrics.js';
 import { SDWAN_TOOLS, handleSdWanTool, isSdWanTool } from './sdwan.js';
 import { NETWORK_TOOLS, handleNetworkTool, isNetworkTool } from './network.js';
+import { PORT_VLAN_TOOLS, handlePortVlanTool, isPortVlanTool } from './port-vlans.js';
 import { withReadOnlyHint } from './annotations.js';
 import { validateToolArgs } from './validate.js';
 import type { CallToolResult } from './types.js';
@@ -16,6 +17,7 @@ export const ALL_TOOLS: Tool[] = [
   ...ISP_METRICS_TOOLS,
   ...SDWAN_TOOLS,
   ...NETWORK_TOOLS,
+  ...PORT_VLAN_TOOLS,
 ].map(withReadOnlyHint);
 
 const TOOL_BY_NAME = new Map(ALL_TOOLS.map((tool) => [tool.name, tool]));
@@ -34,5 +36,6 @@ export async function dispatchToolCall(name: string, args: Record<string, unknow
   if (isIspMetricsTool(name)) return handleIspMetricsTool(name, args);
   if (isSdWanTool(name)) return handleSdWanTool(name, args);
   if (isNetworkTool(name)) return handleNetworkTool(name, args);
+  if (isPortVlanTool(name)) return handlePortVlanTool(name, args);
   return { content: [{ type: 'text', text: `Unknown tool: ${name}` }], isError: true };
 }
