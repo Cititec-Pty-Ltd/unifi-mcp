@@ -15,6 +15,7 @@ export const READ_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   'unifi_list_sites',
   'unifi_list_hosts',
   'unifi_get_host',
+  'unifi_list_offline',
   'unifi_list_devices',
   'unifi_get_isp_metrics',
   'unifi_query_isp_metrics',
