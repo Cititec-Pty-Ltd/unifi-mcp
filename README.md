@@ -126,7 +126,7 @@ Every tool takes `consoleId` (the host ID from `unifi_list_sites` or `unifi_list
 
 Three tools use the console's **older** Network API (`/proxy/network/api/s/{site}/...`), because the official one has no port VLANs, port names, port profiles or client ports. Ubiquiti does not document it through the connector, so it could stop working; the tools then say so and do not guess. They read four fixed `GET` endpoints (`stat/device`, `stat/sta`, `rest/networkconf`, `rest/portconf`). Those records hold secrets, so results are built from named fields only and a record is never returned. **PII-bearing - admin-gated.**
 
-- `unifi_network_list_switch_ports` - per port: number, name, up/down, speed, PoE, native and tagged VLANs, profile, connected client MACs and UniFi devices.
+- `unifi_network_list_switch_ports` - per port: number, name, up/down, speed, PoE, native and tagged VLANs, profile, connected client MACs and UniFi devices. A device whose port is down, or at another speed than the device's own uplink port, is in `unconfirmedDevices` with a note, not in `connectedDevices`: UniFi can name the wrong port when two switches have more than one link.
 - `unifi_network_list_client_locations` - per connected client: name, MAC, IP, VLAN, switch and port or access point and SSID, last seen.
 - `unifi_network_audit_vlans` - cameras and access control on the default network, networks with no ports or SSIDs, and clients outside their VLAN's subnet.
 
