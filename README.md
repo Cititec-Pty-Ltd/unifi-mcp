@@ -37,6 +37,8 @@ This connector does **not** expose it as a wildcard passthrough. The `unifi_netw
 
 The Network spec's server URL is `/v1/connector/consoles/{id}/proxy/network/integration`, while the connector's own example omits `/proxy/`. `networkGet` tries the spec's form first and retries once without `/proxy/` only on HTTP 404.
 
+**HTTP 404 on an offline console.** The connector answers HTTP 404 both for an unknown ID and for a console that is offline. After a 404, the `unifi_network_*` tools look the host up once in the Site Manager API and say `console offline since <time>` when that is the cause, or that the console is online and the IDs need checking.
+
 **HTTP 403 on a console that is shared, not owned.** With a standard API key, the connector answers HTTP 403 for a console that is shared with the key's UI.com account as an admin but not owned by it (`owner: false` in `unifi_list_hosts`); Site Manager tools still work for that console. A 403 is never retried with the other path form. The error says so, and keeps the status and path. If `unifi_list_hosts` or `unifi_get_host` has already returned that console's `owner` flag for the same key, the error says definitively whether it is owned (no extra request is made to find out). To use the `unifi_network_*` tools on such a console, transfer its ownership to the key's account, or use the console's local Network API.
 
 ## Configuration
@@ -82,7 +84,7 @@ These limits address CVE-2026-111768 / GHSA-46jr-4wx8-v453 (memory exhaustion du
 
 ## Tools
 
-9 read-only tools for the Cloud Site Manager API, plus 19 read-only `unifi_network_*` tools for a console's local Network API through the connector proxy (see Authentication above).
+10 read-only tools for the Cloud Site Manager API, plus 19 read-only `unifi_network_*` tools for a console's local Network API through the connector proxy (see Authentication above).
 
 ### Sites
 - `unifi_list_sites` - list every site visible to this API key's account, with metadata (name, timezone, gateway MAC) and aggregate statistics (device/client counts, network performance).
@@ -90,6 +92,7 @@ These limits address CVE-2026-111768 / GHSA-46jr-4wx8-v453 (memory exhaustion du
 ### Hosts
 - `unifi_list_hosts` - list every host (console / network-server application) associated with this API key's account.
 - `unifi_get_host` - get detailed information about a single host by ID.
+- `unifi_list_offline` - consoles that are offline and since when, with model, latest backup, last public IP and any online console of the same name (often its replacement). Works while the console is offline.
 
 ### Devices
 - `unifi_list_devices` - list UniFi devices managed by hosts this account owns or super-admins, grouped by host. **PII-bearing** (MAC address, IP address, user-defined hostname/note per device) - **admin-gated by default**.
@@ -123,7 +126,7 @@ Every tool takes `consoleId` (the host ID from `unifi_list_sites` or `unifi_list
 
 `SENSITIVE_NETWORK_TOOLS` in `src/tools/network.ts` lists the admin-gated `unifi_network_*` tools for gateway wiring.
 
-Among the cloud tools, `unifi_list_sites`, `unifi_list_hosts`, `unifi_get_host`, `unifi_get_isp_metrics`, `unifi_query_isp_metrics`, and `unifi_list_sdwan_configs` are plain-read tier: sites/hosts are the navigational directory most other tools need site/host IDs from, and WAN metrics are aggregate performance data, not PII or topology.
+Among the cloud tools, `unifi_list_sites`, `unifi_list_hosts`, `unifi_get_host`, `unifi_list_offline`, `unifi_get_isp_metrics`, `unifi_query_isp_metrics`, and `unifi_list_sdwan_configs` are plain-read tier: sites/hosts are the navigational directory most other tools need site/host IDs from, and WAN metrics are aggregate performance data, not PII or topology.
 
 ## Sensitivity
 

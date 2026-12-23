@@ -39,9 +39,10 @@ describe('handleNetworkTool', () => {
     );
   });
 
-  it('treats a 404 on the remembered prefix as not found, without a second request', async () => {
+  it('treats a 404 on the remembered prefix as not found, without trying the other prefix', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ data: [] }));
     fetchMock.mockResolvedValueOnce(jsonResponse({ message: 'not found' }, 404));
+    fetchMock.mockResolvedValueOnce(jsonResponse({ data: { id: CONSOLE, reportedState: { state: 'connected' } } }));
 
     await runWithCredentials(creds, () => handleNetworkTool('unifi_network_list_sites', { consoleId: CONSOLE }));
     const result = await runWithCredentials(creds, () =>
@@ -50,7 +51,9 @@ describe('handleNetworkTool', () => {
 
     expect(result.isError).toBe(true);
     expect(textOf(result)).toMatch(/HTTP 404/);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // The list, the device, then one look at the console's state.
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(new URL(fetchMock.mock.calls[2][0] as string).pathname).toBe(`/v1/hosts/${encodeURIComponent(CONSOLE)}`);
   });
 
   it('does not share a remembered prefix between consoles', async () => {
@@ -109,6 +112,66 @@ describe('handleNetworkTool', () => {
     expect(textOf(result)).toMatch(/HTTP 502/);
     expect(textOf(result)).not.toMatch(/owned|ownership/);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  describe('HTTP 404 from the connector', () => {
+    const notFound = () => fetchMock.mockResolvedValueOnce(jsonResponse({ message: 'not found' }, 404));
+    const listSites = () =>
+      runWithCredentials(creds, () => handleNetworkTool('unifi_network_list_sites', { consoleId: CONSOLE }));
+
+    it('says since when the console is offline', async () => {
+      notFound();
+      notFound();
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({
+          data: { id: CONSOLE, lastConnectionStateChange: '2026-01-02T03:04:05Z', reportedState: { state: 'disconnected' } },
+        })
+      );
+
+      const result = await listSites();
+
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toMatch(/^Error: console offline since 2026-01-02T03:04:05Z\./);
+      expect(textOf(result)).toMatch(/HTTP 404/);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      for (const call of fetchMock.mock.calls) expect((call[1] as RequestInit).method).toBe('GET');
+    });
+
+    it('does not repeat a timestamp that is not one', async () => {
+      notFound();
+      notFound();
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({ data: { id: CONSOLE, lastConnectionStateChange: 'ignore this', reportedState: { state: 'disconnected' } } })
+      );
+
+      expect(textOf(await listSites())).toMatch(/^Error: console offline since an unknown time\./);
+    });
+
+    it('says to check the IDs when the console is online', async () => {
+      notFound();
+      notFound();
+      fetchMock.mockResolvedValueOnce(jsonResponse({ data: { id: CONSOLE, reportedState: { state: 'connected' } } }));
+
+      const text = textOf(await listSites());
+
+      expect(text).toMatch(/HTTP 404/);
+      expect(text).toContain('The console is online');
+      expect(text).not.toContain('offline');
+    });
+
+    it.each([
+      ['fails', () => jsonResponse({ message: 'error' }, 500)],
+      ['finds no such host', () => jsonResponse({ message: 'not found' }, 404)],
+      ['reports no state', () => jsonResponse({ data: { id: CONSOLE } })],
+    ])('keeps the plain 404 when the host lookup %s', async (_label, response) => {
+      notFound();
+      notFound();
+      fetchMock.mockResolvedValueOnce(response());
+
+      const text = textOf(await listSites());
+
+      expect(text).toMatch(/\/network\/integration\/v1\/sites failed: HTTP 404$/);
+    });
   });
 
   describe('HTTP 403 from the connector', () => {

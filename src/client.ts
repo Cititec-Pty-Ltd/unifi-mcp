@@ -148,6 +148,39 @@ export async function getHost(creds: UniFiCredentials, id: string): Promise<Sing
   return res;
 }
 
+/** Pages followed by listAllHosts: far more than any real account needs, so a bad token cannot loop forever. */
+const MAX_HOST_PAGES = 20;
+
+/**
+ * Every host on the account. Normally one request; follows nextToken when the
+ * API splits the list. `complete` is false if the page limit was reached.
+ */
+export async function listAllHosts(creds: UniFiCredentials): Promise<{ hosts: UniFiHost[]; complete: boolean }> {
+  const hosts: UniFiHost[] = [];
+  const seenTokens = new Set<string>();
+  let nextToken: string | undefined;
+  for (let page = 0; page < MAX_HOST_PAGES; page++) {
+    const res = await listHosts(creds, nextToken ? { nextToken } : {});
+    if (!Array.isArray(res?.data)) throw new UniFiApiError('UniFi /v1/hosts returned no host list');
+    hosts.push(...res.data);
+    nextToken = res.nextToken || undefined;
+    if (!nextToken || res.data.length === 0) return { hosts, complete: true };
+    if (seenTokens.has(nextToken)) break;
+    seenTokens.add(nextToken);
+  }
+  return { hosts, complete: false };
+}
+
+/**
+ * Whether a host is connected to UniFi's cloud, from its reportedState.state:
+ * true, false, or undefined when UniFi reports no state for it.
+ */
+export function hostOnline(host: UniFiHost): boolean | undefined {
+  const state = host.reportedState?.state;
+  if (typeof state !== 'string' || state === '') return undefined;
+  return state.toLowerCase() === 'connected';
+}
+
 // Host ownership seen in unifi_list_hosts / unifi_get_host responses, used only
 // to explain a connector 403. Filled passively - no request is ever made just
 // to look it up. Keyed by a hash of the API key (never the key itself) and the
@@ -292,7 +325,11 @@ export async function networkGet<T>(
   // spend another request of the console's 100/minute.
   const known = workingPrefix.get(consoleId);
   if (known) {
-    return get(known);
+    try {
+      return await get(known);
+    } catch (err) {
+      throw await explainNotFound(creds, consoleId, err);
+    }
   }
   let lastError: unknown;
   for (const prefix of NETWORK_CONNECTOR_PREFIXES) {
@@ -305,7 +342,45 @@ export async function networkGet<T>(
       if (!(err instanceof UniFiApiError && err.status === 404)) throw err;
     }
   }
-  throw lastError;
+  throw await explainNotFound(creds, consoleId, lastError);
+}
+
+/**
+ * The connector answers 404 both for an unknown ID and for a console that is
+ * offline. Looks the host up once (Site Manager API, which works while the
+ * console is offline) and returns an error that says which it is. Any other
+ * error, and a 404 whose host lookup fails, is returned unchanged.
+ */
+async function explainNotFound(creds: UniFiCredentials, consoleId: string, err: unknown): Promise<unknown> {
+  if (!(err instanceof UniFiApiError && err.status === 404)) return err;
+  let host: UniFiHost | undefined;
+  try {
+    host = (await getHost(creds, consoleId))?.data;
+  } catch (lookupError) {
+    logger.debug('Could not check the console state after a 404', {
+      error: lookupError instanceof Error ? lookupError.name : typeof lookupError,
+    });
+    return err;
+  }
+  if (!host) return err;
+  const online = hostOnline(host);
+  if (online === false) {
+    return new UniFiApiError(
+      `console offline since ${isoTimestamp(host.lastConnectionStateChange) ?? 'an unknown time'}. ` +
+        'Its Network application cannot be read until it reconnects; unifi_list_offline and unifi_get_host still work. ' +
+        `(${err.message})`,
+      404
+    );
+  }
+  if (online === true) {
+    return new UniFiApiError(`${err.message}. The console is online, so check the site and other IDs in the request.`, 404);
+  }
+  return err;
+}
+
+/** A vendor timestamp, only if it looks like one (this goes in an error message, outside the untrusted-data wrapper). */
+function isoTimestamp(value: unknown): string | undefined {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:?\d{2})$/.test(value) ? value : undefined;
 }
 
 const SITE_MANAGER_STILL_WORKS =
