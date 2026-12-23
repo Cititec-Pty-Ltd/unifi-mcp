@@ -60,7 +60,7 @@ const STATIC_PATH_SEGMENTS = new Set([
   'v1', 'sites', 'hosts', 'devices', 'isp-metrics', 'sd-wan-configs', 'query', 'status',
   // Cloud connector and Network integration API (unifi_network_* tools)
   'connector', 'consoles', 'proxy', 'network', 'integration', 'info', 'clients', 'pending-devices',
-  'statistics', 'latest', 'networks', 'wans', 'wifi', 'broadcasts', 'firewall', 'policies', 'zones',
+  'statistics', 'latest', 'networks', 'references', 'wans', 'wifi', 'broadcasts', 'firewall', 'policies', 'zones',
   'acl-rules', 'vpn', 'servers', 'site-to-site-tunnels',
 ]);
 

@@ -90,6 +90,17 @@ describe('dispatchToolCall argument validation', () => {
       ['unifi_network_list_clients', { consoleId: CONSOLE, siteId: '../x' }, /siteId must not contain/],
       ['unifi_network_get_device', { consoleId: CONSOLE, siteId: SITE, deviceId: '..' }, /deviceId must not be/],
       ['unifi_network_get_client', { consoleId: CONSOLE, siteId: SITE, clientId: 'a?b' }, /clientId must not contain/],
+      ['unifi_network_get_network', { consoleId: CONSOLE, siteId: SITE, networkId: 'a/b' }, /networkId must not contain/],
+      [
+        'unifi_network_get_network_references',
+        { consoleId: CONSOLE, siteId: SITE, networkId: '..' },
+        /networkId must not be/,
+      ],
+      [
+        'unifi_network_get_wifi_broadcast',
+        { consoleId: CONSOLE, siteId: SITE, wifiBroadcastId: 'a%2Fb' },
+        /wifiBroadcastId must not contain/,
+      ],
       ['unifi_list_devices', { hostIds: [CONSOLE, 'bad/id'] }, /hostIds\[1\] must not contain/],
       [
         'unifi_query_isp_metrics',
@@ -197,6 +208,8 @@ describe('dispatchToolCall argument validation', () => {
       siteId: SITE,
       deviceId: DEVICE,
       clientId: DEVICE,
+      networkId: DEVICE,
+      wifiBroadcastId: DEVICE,
       type: '5m',
       sites: [{ hostId: CONSOLE, siteId: CLOUD_SITE }],
     };
