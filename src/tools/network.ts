@@ -13,14 +13,23 @@ import { errorResult, requireCredentials, textResult } from './shared.js';
 
 type Scope = 'console' | 'site';
 
+/** Path IDs below a site, with the description each gets in the tool schema. */
+const PATH_ID_DESCRIPTIONS = {
+  deviceId: 'Device ID (UUID) from unifi_network_list_devices.',
+  clientId: 'Client ID (UUID) from unifi_network_list_clients.',
+  networkId: 'Network ID (UUID) from unifi_network_list_networks.',
+  wifiBroadcastId: 'WiFi broadcast ID (UUID) from unifi_network_list_wifi_broadcasts.',
+} as const;
+type PathId = keyof typeof PATH_ID_DESCRIPTIONS;
+
 interface NetworkToolSpec {
   name: string;
   description: string;
   scope: Scope;
-  /** Path under the Network API, with {siteId}/{deviceId}/{clientId} placeholders. */
+  /** Path under the Network API, with {siteId} and PathId placeholders. */
   path: string;
   /** Extra required path IDs beyond consoleId/siteId. */
-  ids?: Array<'deviceId' | 'clientId'>;
+  ids?: PathId[];
   paged?: boolean;
   filterable?: boolean;
   sensitive?: boolean;
@@ -122,11 +131,30 @@ const SPECS: NetworkToolSpec[] = [
   },
   {
     name: 'unifi_network_list_networks',
-    description: 'List networks (VLANs, subnets, DHCP) on a site. Network topology - admin-gated.',
+    description:
+      'List networks on a site: name, VLAN ID, what manages each one, and whether it is enabled and the default. Does not return subnets or DHCP settings; use unifi_network_get_network for those. Network topology - admin-gated.',
     scope: 'site',
     path: '/v1/sites/{siteId}/networks',
     paged: true,
     filterable: true,
+    sensitive: true,
+  },
+  {
+    name: 'unifi_network_get_network',
+    description:
+      'Get one network in detail: VLAN ID, DHCP guarding and, for a network managed by a UniFi gateway, ipv4Configuration with the gateway IP, prefix length and dhcpConfiguration (DHCP mode and range). A network not managed by a UniFi gateway has no ipv4Configuration, so its DHCP is served by something else. Network topology - admin-gated.',
+    scope: 'site',
+    path: '/v1/sites/{siteId}/networks/{networkId}',
+    ids: ['networkId'],
+    sensitive: true,
+  },
+  {
+    name: 'unifi_network_get_network_references',
+    description:
+      'List what uses one network (for example WiFi broadcasts, devices or clients), to see whether a VLAN is in use. Network topology - admin-gated.',
+    scope: 'site',
+    path: '/v1/sites/{siteId}/networks/{networkId}/references',
+    ids: ['networkId'],
     sensitive: true,
   },
   {
@@ -136,6 +164,15 @@ const SPECS: NetworkToolSpec[] = [
     path: '/v1/sites/{siteId}/wifi/broadcasts',
     paged: true,
     filterable: true,
+    sensitive: true,
+  },
+  {
+    name: 'unifi_network_get_wifi_broadcast',
+    description:
+      'Get one WiFi broadcast (SSID) in detail: the network it puts clients on, security mode, bands and which access points send it. Passphrases are redacted. Network configuration - admin-gated.',
+    scope: 'site',
+    path: '/v1/sites/{siteId}/wifi/broadcasts/{wifiBroadcastId}',
+    ids: ['wifiBroadcastId'],
     sensitive: true,
   },
   {
@@ -183,7 +220,7 @@ function buildTool(spec: NetworkToolSpec): Tool {
     required.push('siteId');
   }
   for (const id of spec.ids ?? []) {
-    properties[id] = { type: 'string', description: `${id === 'deviceId' ? 'Device' : 'Client'} ID (UUID).` };
+    properties[id] = { type: 'string', description: PATH_ID_DESCRIPTIONS[id] };
     required.push(id);
   }
   if (spec.paged) {
