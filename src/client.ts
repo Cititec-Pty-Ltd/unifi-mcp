@@ -433,6 +433,8 @@ export async function olderNetworkGet(
 
 const siteReferences = new Map<string, string>();
 const MAX_REMEMBERED_SITES = 2000;
+const SITE_PAGE_SIZE = 200;
+const MAX_SITE_PAGES = 25;
 
 /**
  * The name the older API uses for a site (`internalReference`), from the
@@ -442,13 +444,25 @@ export async function siteReference(creds: UniFiCredentials, consoleId: string, 
   const key = ownershipKey(creds, `${consoleId}/${siteId}`);
   const known = siteReferences.get(key);
   if (known) return known;
-  const res = await networkGet<{ data?: Array<{ id?: unknown; internalReference?: unknown }> }>(
-    creds,
-    consoleId,
-    '/v1/sites',
-    { limit: 200 }
-  );
-  const site = Array.isArray(res?.data) ? res.data.find((s) => s?.id === siteId) : undefined;
+  let site: { id?: unknown; internalReference?: unknown } | undefined;
+  let offset = 0;
+  for (let page = 0; ; page++) {
+    // Not the same as "not on this console": the rest of the list was never read.
+    if (page === MAX_SITE_PAGES) {
+      throw new UniFiApiError(`That site is not among the first ${offset} sites on this console, and no more were read`);
+    }
+    const res = await networkGet<{ data?: Array<{ id?: unknown; internalReference?: unknown }>; totalCount?: unknown }>(
+      creds,
+      consoleId,
+      '/v1/sites',
+      { offset, limit: SITE_PAGE_SIZE }
+    );
+    const sites = Array.isArray(res?.data) ? res.data : [];
+    site = sites.find((s) => s?.id === siteId);
+    offset += sites.length;
+    const more = typeof res?.totalCount === 'number' ? offset < res.totalCount : sites.length === SITE_PAGE_SIZE;
+    if (site || sites.length === 0 || !more) break;
+  }
   if (!site) throw new UniFiApiError('That site is not on this console; use an ID from unifi_network_list_sites');
   const reference = site.internalReference;
   if (typeof reference !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(reference)) {

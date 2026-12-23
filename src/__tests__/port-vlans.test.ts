@@ -196,6 +196,26 @@ describe('auditVlans', () => {
     expect(count('network')).toBe(0);
   });
 
+  it.each([
+    ['another VLAN that is not in the network list', { vlan: 77 }, 1, 0, 0],
+    ['a network that is not in the network list', { network_id: 'gone' }, 1, 0, 1],
+    ['nothing, on a port that also carries tagged VLANs', {}, 1, 0, 1],
+    ['nothing, on a port with only the default network', {}, 7, 1, 0],
+  ])('when a camera reports %s', (_label, reported, sw_port, flagged, unknown) => {
+    const { network_id: _removed, ...camera } = CLIENTS[0];
+    const switchA = {
+      ...DEVICES[0],
+      port_overrides: [
+        ...(DEVICES[0].port_overrides ?? []),
+        { port_idx: 7, native_networkconf_id: 'n1', forward: 'customize', tagged_vlan_mgmt: 'block_all' },
+      ],
+      port_table: [...DEVICES[0].port_table, { port_idx: 7, name: 'Port 7', up: true, enable: true }],
+    };
+    const result = auditVlans({ ...DATA, devices: [switchA], clients: [{ ...camera, ...reported, sw_port }] }, WIFI);
+    expect(result.portsOnDefaultNetworkWithCamerasOrAccessControl).toMatchObject({ count: flagged });
+    expect(result.notChecked).toMatchObject({ camerasOrAccessControlWithUnknownNetwork: unknown });
+  });
+
   it('flags networks with no native or voice port and no SSID', () => {
     expect(audit.networksWithNoPortsOrSsids.items.map((n) => n.name)).toEqual(['Unused']);
     const networks = audit.networks as unknown as Array<Record<string, unknown>>;
@@ -272,6 +292,22 @@ describe('port and VLAN tools', () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
     await call('unifi_network_list_client_locations');
     expect(fetchMock).toHaveBeenCalledTimes(7);
+  });
+
+  it('reads further pages of the site list before saying a site is not on the console', async () => {
+    const others = Array.from({ length: 200 }, (_, i) => ({ id: `site-${i}`, internalReference: `ref${i}` }));
+    const standard = fetchMock.getMockImplementation()!;
+    const offsets: Array<string | null> = [];
+    fetchMock.mockImplementation(async (url: string) => {
+      const { pathname, searchParams } = new URL(url);
+      if (!pathname.endsWith('/v1/sites')) return standard(url);
+      offsets.push(searchParams.get('offset'));
+      const second = searchParams.get('offset') === '200';
+      return jsonResponse({ totalCount: 201, data: second ? [{ id: SITE, internalReference: 'default' }] : others });
+    });
+    expect((await call('unifi_network_list_client_locations')).isError).toBeUndefined();
+    expect(textOf(await call('unifi_network_list_client_locations', { siteId: 'other' }))).toMatch(/not on this console/);
+    expect(offsets).toEqual(['0', '200', '0', '200']);
   });
 
   it('pages results', async () => {

@@ -343,6 +343,26 @@ function securityDeviceReason(c: Raw): string | undefined {
   return undefined;
 }
 
+/**
+ * Whether a client is on the default network; undefined when that cannot be told.
+ * What the client reports wins over its port: a camera can sit on a tagged VLAN behind a default-network port.
+ */
+function onDefaultNetwork(
+  c: Raw,
+  network: Network | undefined,
+  port: SwitchPort,
+  defaultNetwork: Network
+): boolean | undefined {
+  if (network) return network.isDefault;
+  const tag = num(c.vlan);
+  // A tag matching the default network only gets here when another network shares it.
+  if (tag) return tag === defaultNetwork.vlanId ? undefined : false;
+  if (str(c.network_id) || str(c.network)) return undefined;
+  // Nothing reported: the port settles it only when it carries a single VLAN.
+  if (port.taggedVlans?.mode !== 'none') return undefined;
+  return port.nativeVlan?.vlanId === defaultNetwork.vlanId && port.nativeVlan.name === defaultNetwork.name;
+}
+
 const MAX_FINDINGS = 100;
 const findings = <T>(items: T[]) => ({ count: items.length, items: items.slice(0, MAX_FINDINGS) });
 
@@ -367,6 +387,7 @@ export function auditVlans(data: SiteData, wifi: unknown): Record<string, unknow
   const wrongSubnet: object[] = [];
   const clientCount = new Map<string, number>();
   let networkUnknown = 0;
+  let securityNetworkUnknown = 0;
   let subnetNotChecked = 0;
 
   for (const c of clients) {
@@ -378,10 +399,8 @@ export function auditVlans(data: SiteData, wifi: unknown): Record<string, unknow
     const port = where.switch ? portByKey.get(portKey(where.switch.mac, where.switch.port ?? -1)) : undefined;
     const reason = securityDeviceReason(c);
     if (reason && port && defaultNetwork) {
-      // The client's own network wins: a camera can sit on a tagged VLAN behind a default-network port.
-      const onDefault = network
-        ? network.isDefault
-        : port.nativeVlan?.vlanId === defaultNetwork.vlanId && port.nativeVlan.name === defaultNetwork.name;
+      const onDefault = onDefaultNetwork(c, network, port, defaultNetwork);
+      if (onDefault === undefined) securityNetworkUnknown++;
       if (onDefault) {
         securityOnDefault.push({
           switch: port.switch,
@@ -430,6 +449,7 @@ export function auditVlans(data: SiteData, wifi: unknown): Record<string, unknow
     clientsOutsideTheirSubnet: findings(wrongSubnet),
     notChecked: {
       clientsWithUnknownNetwork: networkUnknown,
+      camerasOrAccessControlWithUnknownNetwork: securityNetworkUnknown,
       clientsWithNoSubnetOrIpv4ToCompare: subnetNotChecked,
       portsWithNoNativeNetworkReported: ports.filter((p) => p.nativeVlanAssumed).length,
       ...(defaultNetwork ? {} : { defaultNetwork: 'No default network was found, so the camera check did not run.' }),
