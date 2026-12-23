@@ -7,6 +7,8 @@ import { dataOf, jsonResponse, textOf } from './test-helpers.js';
 const CONSOLE = 'ABC123:42';
 const SITE = '11111111-2222-3333-4444-555555555555';
 const DEVICE = '66666666-7777-8888-9999-000000000000';
+const NETWORK = '22222222-3333-4444-5555-666666666666';
+const WIFI = '33333333-4444-5555-6666-777777777777';
 
 describe('handleNetworkTool', () => {
   const fetchMock = vi.fn();
@@ -330,7 +332,14 @@ describe('handleNetworkTool', () => {
 
     for (const tool of NETWORK_TOOLS) {
       await runWithCredentials(creds, () =>
-        handleNetworkTool(tool.name, { consoleId: CONSOLE, siteId: SITE, deviceId: DEVICE, clientId: DEVICE })
+        handleNetworkTool(tool.name, {
+          consoleId: CONSOLE,
+          siteId: SITE,
+          deviceId: DEVICE,
+          clientId: DEVICE,
+          networkId: NETWORK,
+          wifiBroadcastId: WIFI,
+        })
       );
     }
 
@@ -338,6 +347,93 @@ describe('handleNetworkTool', () => {
     for (const call of fetchMock.mock.calls) {
       expect((call[1] as RequestInit).method).toBe('GET');
     }
+  });
+
+  describe('network and WiFi broadcast details', () => {
+    const ids = { consoleId: CONSOLE, siteId: SITE };
+
+    it.each([
+      ['unifi_network_get_network', { networkId: NETWORK }, `/networks/${NETWORK}`],
+      ['unifi_network_get_network_references', { networkId: NETWORK }, `/networks/${NETWORK}/references`],
+      ['unifi_network_get_wifi_broadcast', { wifiBroadcastId: WIFI }, `/wifi/broadcasts/${WIFI}`],
+    ])('%s sends GET to its fixed path', async (name, args, tail) => {
+      fetchMock.mockResolvedValueOnce(jsonResponse({ id: 'x' }));
+
+      const result = await runWithCredentials(creds, () => handleNetworkTool(name, { ...ids, ...args }));
+
+      expect(result.isError).toBeUndefined();
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(init.method).toBe('GET');
+      expect(new URL(url).pathname.endsWith(`/v1/sites/${SITE}${tail}`)).toBe(true);
+      expect(SENSITIVE_NETWORK_TOOLS.has(name)).toBe(true);
+    });
+
+    it('returns the subnet and DHCP settings of a gateway-managed network', async () => {
+      const network = {
+        id: NETWORK,
+        name: 'Cameras',
+        vlanId: 30,
+        management: 'GATEWAY',
+        dhcpGuarding: { trustedDhcpServerIpAddresses: ['192.0.2.1'] },
+        ipv4Configuration: {
+          hostIpAddress: '192.0.2.1',
+          prefixLength: 24,
+          dhcpConfiguration: { mode: 'SERVER', ipAddressRange: { start: '192.0.2.10', stop: '192.0.2.200' } },
+        },
+      };
+      fetchMock.mockResolvedValueOnce(jsonResponse(network));
+
+      const result = await runWithCredentials(creds, () =>
+        handleNetworkTool('unifi_network_get_network', { ...ids, networkId: NETWORK })
+      );
+
+      expect(JSON.parse(dataOf(result))).toEqual(network);
+    });
+
+    it('redacts WiFi passphrases wherever they sit in the broadcast', async () => {
+      fetchMock.mockResolvedValueOnce(
+        jsonResponse({
+          id: WIFI,
+          name: 'Example WiFi',
+          securityConfiguration: {
+            type: 'WPA2_PERSONAL',
+            passphrase: 'made-up-passphrase-1',
+            presharedKeys: [{ networkId: NETWORK, passphrase: 'made-up-passphrase-2' }],
+            radiusConfiguration: { servers: [{ ipAddress: '192.0.2.5', sharedSecret: 'made-up-secret-3' }] },
+          },
+        })
+      );
+
+      const result = await runWithCredentials(creds, () =>
+        handleNetworkTool('unifi_network_get_wifi_broadcast', { ...ids, wifiBroadcastId: WIFI })
+      );
+
+      expect(textOf(result)).not.toContain('made-up');
+      const data = JSON.parse(dataOf(result));
+      expect(data.name).toBe('Example WiFi');
+      expect(data.securityConfiguration.type).toBe('WPA2_PERSONAL');
+      expect(data.securityConfiguration.passphrase).toBe('[REDACTED]');
+    });
+
+    it('describes each ID by its own kind', () => {
+      const describeId = (tool: string, id: string) => {
+        const schema = NETWORK_TOOLS.find((t) => t.name === tool)?.inputSchema.properties as Record<
+          string,
+          { description: string }
+        >;
+        return schema[id].description;
+      };
+      expect(describeId('unifi_network_get_network', 'networkId')).toMatch(/^Network ID/);
+      expect(describeId('unifi_network_get_wifi_broadcast', 'wifiBroadcastId')).toMatch(/^WiFi broadcast ID/);
+      expect(describeId('unifi_network_get_client', 'clientId')).toMatch(/^Client ID/);
+      expect(describeId('unifi_network_get_device', 'deviceId')).toMatch(/^Device ID/);
+    });
+
+    it('does not claim that the network list returns subnets or DHCP', () => {
+      const list = NETWORK_TOOLS.find((t) => t.name === 'unifi_network_list_networks');
+      expect(list?.description).toContain('Does not return subnets or DHCP');
+      expect(list?.description).toContain('unifi_network_get_network');
+    });
   });
 
   it('marks every tool read-only and flags client/device/config tools as sensitive', () => {

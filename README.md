@@ -84,7 +84,7 @@ These limits address CVE-2026-111768 / GHSA-46jr-4wx8-v453 (memory exhaustion du
 
 ## Tools
 
-10 read-only tools for the Cloud Site Manager API, plus 16 read-only `unifi_network_*` tools for a console's local Network API through the connector proxy (see Authentication above).
+10 read-only tools for the Cloud Site Manager API, plus 19 read-only `unifi_network_*` tools for a console's local Network API through the connector proxy (see Authentication above).
 
 ### Sites
 - `unifi_list_sites` - list every site visible to this API key's account, with metadata (name, timezone, gateway MAC) and aggregate statistics (device/client counts, network performance).
@@ -118,7 +118,10 @@ Every tool takes `consoleId` (the host ID from `unifi_list_sites` or `unifi_list
 - `unifi_network_list_clients` / `unifi_network_get_client` - connected clients (wired, wireless, VPN). **PII-bearing - admin-gated.**
 - `unifi_network_list_wans` - WAN interfaces on a site.
 - `unifi_network_list_vpn_tunnels` / `unifi_network_list_vpn_servers` - site-to-site tunnels and VPN servers. **Topology - admin-gated.**
-- `unifi_network_list_networks` / `unifi_network_list_wifi_broadcasts` - networks/VLANs and SSIDs. **Configuration - admin-gated.**
+- `unifi_network_list_networks` - networks with name, VLAN ID and what manages them (no subnets or DHCP). **Topology - admin-gated.**
+- `unifi_network_get_network` - one network in detail, including gateway IP, prefix and DHCP for gateway-managed networks. **Topology - admin-gated.**
+- `unifi_network_get_network_references` - what uses one network. **Topology - admin-gated.**
+- `unifi_network_list_wifi_broadcasts` / `unifi_network_get_wifi_broadcast` - SSIDs and one SSID's settings; passphrases are redacted. **Configuration - admin-gated.**
 - `unifi_network_list_firewall_policies` / `unifi_network_list_firewall_zones` / `unifi_network_list_acl_rules` - security configuration. **Admin-gated.**
 
 `SENSITIVE_NETWORK_TOOLS` in `src/tools/network.ts` lists the admin-gated `unifi_network_*` tools for gateway wiring.

@@ -16,7 +16,17 @@
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 
 /** Arguments that hold an ID. `hostIds` is an array; the rule applies to each item. */
-const ID_KEYS = new Set(['id', 'consoleId', 'siteId', 'deviceId', 'clientId', 'hostId', 'hostIds']);
+const ID_KEYS = new Set([
+  'id',
+  'consoleId',
+  'siteId',
+  'deviceId',
+  'clientId',
+  'networkId',
+  'wifiBroadcastId',
+  'hostId',
+  'hostIds',
+]);
 
 /** Longest ID accepted. Real ones are far shorter (a console ID is about 110 characters). */
 export const MAX_ID_LENGTH = 256;
