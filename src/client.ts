@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { logger } from './utils/logger.js';
 import { fetchWithRateLimitRetry, retryAfterSecondsOf } from './rate-limit.js';
-import { UniFiApiError, UniFiAuthError, UniFiRateLimitError } from './types.js';
+import { UniFiApiError, UniFiAuthError, UniFiConsoleOfflineError, UniFiRateLimitError } from './types.js';
 import type {
   GetIspMetricsParams,
   IspMetricEntry,
@@ -365,7 +365,7 @@ async function explainNotFound(creds: UniFiCredentials, consoleId: string, err: 
   if (!host) return err;
   const online = hostOnline(host);
   if (online === false) {
-    return new UniFiApiError(
+    return new UniFiConsoleOfflineError(
       `console offline since ${isoTimestamp(host.lastConnectionStateChange) ?? 'an unknown time'}. ` +
         'Its Network application cannot be read until it reconnects; unifi_list_offline and unifi_get_host still work. ' +
         `(${err.message})`,
@@ -381,6 +381,87 @@ async function explainNotFound(creds: UniFiCredentials, consoleId: string, err: 
 /** A vendor timestamp, only if it looks like one (this goes in an error message, outside the untrusted-data wrapper). */
 function isoTimestamp(value: unknown): string | undefined {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:?\d{2})$/.test(value) ? value : undefined;
+}
+
+// ---------------------------------------------------------------------
+// The console's OLDER Network API, for what the official one lacks (port
+// VLANs, port names, a client's port). GET only, four fixed endpoints.
+// Records hold secrets: callers must pick fields, never return a record
+// (see tools/port-vlans.ts).
+// ---------------------------------------------------------------------
+
+export type OlderNetworkEndpoint = 'stat/device' | 'stat/sta' | 'rest/networkconf' | 'rest/portconf';
+
+/** Answers that mean the older API is not served any more, as opposed to busy (429) or failing (5xx). */
+const OLDER_API_GONE = new Set([400, 401, 403, 404, 405, 410, 501]);
+
+function olderApiUnavailable(endpoint: OlderNetworkEndpoint, detail: string): UniFiApiError {
+  return new UniFiApiError(
+    `The console's older Network API did not answer as expected (${endpoint}: ${detail}). Ubiquiti does not document this API ` +
+      'through the cloud connector, so it may have been removed or changed. Switch port VLANs and client ports are not ' +
+      'available any other way; the other unifi_network_* tools use the official API and are not affected.'
+  );
+}
+
+/** GET one list from a console's older Network API. `site` is the site's internalReference (see siteReference). */
+export async function olderNetworkGet(
+  creds: UniFiCredentials,
+  consoleId: string,
+  site: string,
+  endpoint: OlderNetworkEndpoint
+): Promise<unknown[]> {
+  const path =
+    `/v1/connector/consoles/${encodeURIComponent(consoleId)}/proxy/network/api/s/${encodeURIComponent(site)}/${endpoint}`;
+  let body: { meta?: { rc?: unknown }; data?: unknown } | null;
+  try {
+    body = await request(creds, 'GET', path, { timeoutMs: 30_000 });
+  } catch (err) {
+    if (err instanceof SyntaxError) throw olderApiUnavailable(endpoint, 'the answer was not JSON');
+    if (err instanceof UniFiAuthError) throw olderApiUnavailable(endpoint, 'HTTP 401');
+    if (err instanceof UniFiApiError && err.status !== undefined && OLDER_API_GONE.has(err.status)) {
+      const explained = await explainNotFound(creds, consoleId, err);
+      if (explained instanceof UniFiConsoleOfflineError) throw explained;
+      throw olderApiUnavailable(endpoint, `HTTP ${err.status}`);
+    }
+    throw err;
+  }
+  if (body?.meta?.rc !== 'ok' || !Array.isArray(body.data)) {
+    throw olderApiUnavailable(endpoint, 'the answer had an unknown form');
+  }
+  return body.data;
+}
+
+const siteReferences = new Map<string, string>();
+const MAX_REMEMBERED_SITES = 2000;
+
+/**
+ * The name the older API uses for a site (`internalReference`), from the
+ * official site list. Remembered, as it never changes for a site.
+ */
+export async function siteReference(creds: UniFiCredentials, consoleId: string, siteId: string): Promise<string> {
+  const key = ownershipKey(creds, `${consoleId}/${siteId}`);
+  const known = siteReferences.get(key);
+  if (known) return known;
+  const res = await networkGet<{ data?: Array<{ id?: unknown; internalReference?: unknown }> }>(
+    creds,
+    consoleId,
+    '/v1/sites',
+    { limit: 200 }
+  );
+  const site = Array.isArray(res?.data) ? res.data.find((s) => s?.id === siteId) : undefined;
+  if (!site) throw new UniFiApiError('That site is not on this console; use an ID from unifi_network_list_sites');
+  const reference = site.internalReference;
+  if (typeof reference !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(reference)) {
+    throw new UniFiApiError('UniFi returned no usable internal reference for this site');
+  }
+  if (siteReferences.size >= MAX_REMEMBERED_SITES) siteReferences.clear();
+  siteReferences.set(key, reference);
+  return reference;
+}
+
+/** Forget remembered site references (tests only). */
+export function resetSiteReferenceCache(): void {
+  siteReferences.clear();
 }
 
 const SITE_MANAGER_STILL_WORKS =

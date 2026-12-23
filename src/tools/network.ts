@@ -2,6 +2,7 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { getCredentials, networkGet } from '../client.js';
 import type { CallToolResult } from './types.js';
 import { errorResult, requireCredentials, textResult } from './shared.js';
+import { PORT_VLAN_TOOLS } from './port-vlans.js';
 
 // Read-only tools for a console's local UniFi Network API, reached through the
 // Site Manager connector proxy. Every tool is a fixed GET path; nothing here
@@ -244,9 +245,10 @@ function buildTool(spec: NetworkToolSpec): Tool {
 export const NETWORK_TOOLS: Tool[] = SPECS.map(buildTool);
 
 /** Names of the tools that return PII or network/security configuration. */
-export const SENSITIVE_NETWORK_TOOLS: ReadonlySet<string> = new Set(
-  SPECS.filter((s) => s.sensitive).map((s) => s.name)
-);
+export const SENSITIVE_NETWORK_TOOLS: ReadonlySet<string> = new Set([
+  ...SPECS.filter((s) => s.sensitive).map((s) => s.name),
+  ...PORT_VLAN_TOOLS.map((t) => t.name),
+]);
 
 const SPEC_BY_NAME = new Map(SPECS.map((s) => [s.name, s]));
 export function isNetworkTool(name: string): boolean {
