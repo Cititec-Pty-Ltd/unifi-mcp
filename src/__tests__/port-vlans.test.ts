@@ -93,6 +93,47 @@ describe('switchPorts', () => {
     });
   });
 
+  describe("checks the port UniFi names for a device against the device's own uplink port", () => {
+    const DOWNSTREAM = { name: 'Switch B', mac: 'aa:aa:aa:aa:aa:04' };
+    // Switch A: port 3 is up at 1000 Mbps, port 4 is down, port 7 is up with no speed reported.
+    const parentPort = (port: number, own: Record<string, unknown>, uplink: Record<string, unknown>) => {
+      const switchA = { ...DEVICES[0], port_table: [...DEVICES[0].port_table, { port_idx: 7, name: 'Port 7', up: true }] };
+      const switchB = {
+        _id: 'd4', type: 'usw', ...DOWNSTREAM,
+        uplink: { type: 'wire', uplink_mac: 'aa:aa:aa:aa:aa:01', uplink_remote_port: port, ...uplink },
+        port_table: [{ port_idx: 1, up: true, speed: 100 }, { port_idx: 2, up: true, ...own }],
+      };
+      return switchPorts({ ...DATA, devices: [switchA, switchB] }).find((p) => p.switch === 'Switch A' && p.port === port)!;
+    };
+
+    it.each([
+      ['the same speed', 3, { is_uplink: true, speed: 1000 }, {}],
+      ['the same speed on its uplink port, whatever the uplink record says', 3, { is_uplink: true, speed: 1000 }, { speed: 10000 }],
+      ['the same speed in the uplink record, when no port is marked as uplink', 3, {}, { speed: 1000 }],
+      ['an unknown speed on the device', 3, { is_uplink: true }, {}],
+      ['a speed of 0 on the device', 3, { is_uplink: true, speed: 0 }, {}],
+      ['an unknown speed on the parent port', 7, { is_uplink: true, speed: 10000 }, {}],
+      ['a wireless uplink at another speed', 3, { is_uplink: true, speed: 10000 }, { type: 'wireless' }],
+      ['a wireless uplink and a parent port that is down', 4, { is_uplink: true, speed: 1000 }, { type: 'wireless' }],
+    ])('attaches it with %s', (_label, port, own, uplink) => {
+      const found = parentPort(port, own, uplink);
+      expect(found.connectedDevices).toEqual([DOWNSTREAM]);
+      expect(found).not.toHaveProperty('unconfirmedDevices');
+    });
+
+    it.each([
+      ['a different speed', 3, { is_uplink: true, speed: 10000 }, {}, /1000 Mbps.*10000 Mbps/],
+      ['a different speed in the uplink record only', 3, {}, { speed: 10000 }, /1000 Mbps.*10000 Mbps/],
+      ['a parent port that is down', 4, { is_uplink: true, speed: 1000 }, {}, /it is down/],
+      ['a parent port that is down and an unknown speed', 4, { is_uplink: true }, {}, /it is down/],
+    ])('lists it as not confirmed with %s', (_label, port, own, uplink, note) => {
+      const found = parentPort(port, own, uplink);
+      expect(found.connectedDevices).toEqual([]);
+      expect(found.unconfirmedDevices).toEqual([{ ...DOWNSTREAM, note: expect.stringMatching(note) }]);
+      expect(found.unconfirmedDevices![0].note).toMatch(/^Port not confirmed/);
+    });
+  });
+
   it('shows a disabled port, a port with no native network, and an assumed default', () => {
     expect(portOf(4)).toMatchObject({ up: false, enabled: false, taggedVlans: { mode: 'none' } });
     expect(portOf(4).speedMbps).toBeUndefined();

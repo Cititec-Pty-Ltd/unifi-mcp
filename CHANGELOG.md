@@ -8,6 +8,7 @@ Per-version release notes for tagged releases are published on the [GitHub Relea
 
 ### Fixed
 
+- `unifi_network_list_switch_ports` no longer lists a UniFi device in a port's `connectedDevices` when that port is down or runs at another speed than the device's own uplink port. UniFi can name the wrong port when two switches have more than one link. The device is in the port's `unconfirmedDevices` with a note instead. Nothing changes when a speed is unknown or the uplink is wireless.
 - `unifi_network_*` tools say `console offline since <time>` instead of only `failed: HTTP 404` when the console is offline. A 404 from the connector is followed by one `GET /v1/hosts/{id}`; if the console is online the error says to check the IDs, and if the lookup fails the original error is kept.
 - `unifi_network_list_networks` no longer says it returns subnets and DHCP: the list does not, and the description now points to `unifi_network_get_network`. ID arguments of `unifi_network_*` tools are described by what they are and which tool lists them, instead of every one but `deviceId` being called a client ID.
 - `/mcp` POST bodies are capped at 256 KiB (`413` after authentication, so credential failures stay `401`; other methods still get the transport's `405`), and `tools/call` arguments are capped at 10,000 elements (array items and object keys at any depth) and are never dispatched above that (CVE-2026-111768 / GHSA-46jr-4wx8-v453, GHSA-f897-62hf-6gxq; from WYRE-AI/unifi-mcp#2).

@@ -118,6 +118,11 @@ type TaggedVlans =
   | { mode: 'all' | 'none' | 'unknown' }
   | { mode: 'custom'; networks: Array<{ vlanId: number | null; name: string }> };
 
+interface ConnectedDevice {
+  name: string | null;
+  mac: string;
+}
+
 export interface SwitchPort {
   switch: string | null;
   switchMac: string | null;
@@ -138,7 +143,9 @@ export interface SwitchPort {
   taggedVlans?: TaggedVlans;
   voiceVlan?: { vlanId: number | null; name: string };
   clientMacs: string[];
-  connectedDevices: Array<{ name: string | null; mac: string }>;
+  connectedDevices: ConnectedDevice[];
+  /** Devices UniFi names this port for, but whose own uplink port shows it is another one. */
+  unconfirmedDevices?: Array<ConnectedDevice & { note: string }>;
 }
 
 export interface ClientLocation {
@@ -196,6 +203,19 @@ function taggedVlans(setting: (key: string) => unknown, native: Network | undefi
   }
 }
 
+/**
+ * Why a device cannot be on the parent port UniFi names, or undefined when nothing speaks against it.
+ * UniFi can name the wrong port when two switches have more than one link. Both ends of a cable run at one speed.
+ */
+function wrongPortReason(device: Raw, uplink: Raw, parentPort: Raw | undefined): string | undefined {
+  if (!parentPort || str(uplink.type) === 'wireless') return undefined;
+  if (parentPort.up === false) return 'Port not confirmed: UniFi names this port, but it is down.';
+  const ownPort = objects(device.port_table).find((p) => p.is_uplink === true) ?? uplink;
+  const [here, own] = [num(parentPort.speed) ?? 0, num(ownPort.speed) ?? 0];
+  if (here <= 0 || own <= 0 || here === own) return undefined;
+  return `Port not confirmed: UniFi names this port, but it runs at ${here} Mbps and the device's uplink at ${own} Mbps.`;
+}
+
 /** Every port of every switch, gateway and multi-port access point on a site. `deviceId` keeps one device. */
 export function switchPorts(data: SiteData, deviceId?: string): SwitchPort[] {
   const networks = lanNetworks(data.networks);
@@ -209,11 +229,25 @@ export function switchPorts(data: SiteData, deviceId?: string): SwitchPort[] {
     const [client, sw, port] = [macOf(c.mac), macOf(c.sw_mac), num(c.sw_port)];
     if (c.is_wired === true && client && sw && port !== undefined) push(clientsByPort, portKey(sw, port), client);
   }
-  const devicesByPort = new Map<string, Array<{ name: string | null; mac: string }>>();
+  const parentPorts = new Map<string, Raw>();
+  for (const d of devices) {
+    const mac = macOf(d.mac);
+    for (const p of objects(d.port_table)) {
+      const port = num(p.port_idx);
+      if (mac && port !== undefined) parentPorts.set(portKey(mac, port), p);
+    }
+  }
+  const devicesByPort = new Map<string, ConnectedDevice[]>();
+  const unconfirmedByPort = new Map<string, Array<ConnectedDevice & { note: string }>>();
   for (const d of devices) {
     const uplink = isObject(d.uplink) ? d.uplink : {};
     const [mac, sw, port] = [macOf(d.mac), macOf(uplink.uplink_mac), num(uplink.uplink_remote_port)];
-    if (mac && sw && port !== undefined) push(devicesByPort, portKey(sw, port), { name: deviceName(d) ?? null, mac });
+    if (!mac || !sw || port === undefined) continue;
+    const key = portKey(sw, port);
+    const device = { name: deviceName(d) ?? null, mac };
+    const note = wrongPortReason(d, uplink, parentPorts.get(key));
+    if (note) push(unconfirmedByPort, key, { ...device, note });
+    else push(devicesByPort, key, device);
   }
 
   const out: SwitchPort[] = [];
@@ -244,6 +278,8 @@ export function switchPorts(data: SiteData, deviceId?: string): SwitchPort[] {
         clientMacs: (mac && clientsByPort.get(portKey(mac, port))) || [],
         connectedDevices: (mac && devicesByPort.get(portKey(mac, port))) || [],
       };
+      const unconfirmed = mac && unconfirmedByPort.get(portKey(mac, port));
+      if (unconfirmed) entry.unconfirmedDevices = unconfirmed;
       if (p.port_poe === true) {
         entry.poe = { mode: str(setting('poe_mode')), supplying: bool(p.poe_enable), watts: num(p.poe_power) };
       }
@@ -485,7 +521,7 @@ export const PORT_VLAN_TOOLS: Tool[] = [
   {
     name: 'unifi_network_list_switch_ports',
     description:
-      'List switch ports on a site and the VLAN each is on: port number, name, up or down, speed, PoE, native VLAN (ID and name), tagged VLANs, port profile, MACs of the clients on it and UniFi devices plugged into it. nativeVlanAssumed means UniFi reported no native network, so the default one is shown. Give deviceId for one switch. 4 or 5 of the 100 requests/minute per console.' +
+      'List switch ports on a site and the VLAN each is on: port number, name, up or down, speed, PoE, native VLAN (ID and name), tagged VLANs, port profile, MACs of the clients on it and UniFi devices plugged into it. unconfirmedDevices lists devices UniFi names the port for although it is down or at another speed than their uplink, so their real port is not known. nativeVlanAssumed means UniFi reported no native network, so the default one is shown. Give deviceId for one switch. 4 or 5 of the 100 requests/minute per console.' +
       NOTE,
     inputSchema: {
       type: 'object',
